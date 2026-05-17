@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>SecureClip</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap');
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131a;
+    --border: #1e1e2e;
+    --accent: #00ff9d;
+    --accent2: #7c3aed;
+    --danger: #ff4757;
+    --warn: #ffa502;
+    --text: #e2e2f0;
+    --muted: #6b6b8a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', system-ui, sans-serif;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px 48px;
+    gap: 16px;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,255,157,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,255,157,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── Header ── */
+  .header { width: 100%; text-align: center; z-index: 1; }
+
+  .logo {
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -1px;
+    background: linear-gradient(135deg, var(--accent), #00c9ff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .tagline {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 4px;
+    letter-spacing: 2px;
+  }
+
+  /* ── Status pill ── */
+  .status-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 100px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--muted);
+    z-index: 1;
+    transition: all 0.3s ease;
+  }
+  .status-pill.connected { border-color: var(--accent); color: var(--accent); }
+  .status-pill.error     { border-color: var(--danger); color: var(--danger); }
+  .status-pill.warn      { border-color: var(--warn);   color: var(--warn); }
+
+  .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    flex-shrink: 0;
+    transition: all 0.3s ease;
+  }
+  .status-pill.connected .dot { background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: pulse 2s infinite; }
+  .status-pill.error     .dot { background: var(--danger); }
+  .status-pill.warn      .dot { background: var(--warn); }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  /* ── Cards ── */
+  .card {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    z-index: 1;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.3;
+  }
+  .card.step-done { opacity: 0.45; pointer-events: none; }
+  .card.hidden { display: none; }
+
+  .card-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .card-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .card-sub {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  /* ── Scan area ── */
+  .scan-tap {
+    border: 2px dashed var(--border);
+    border-radius: 12px;
+    padding: 28px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: rgba(0,255,157,0.02);
+  }
+  .scan-tap:active { transform: scale(0.98); }
+  .scan-tap:hover  { border-color: var(--accent); }
+  .scan-icon { font-size: 44px; display: block; margin-bottom: 10px; }
+  .scan-title { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+  .scan-hint  { font-size: 12px; color: var(--muted); }
+
+  /* ── Video scanner ── */
+  #video-wrap {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #000;
+    display: none;
+  }
+  #scanner-video { width: 100%; display: block; border-radius: 12px; }
+  .video-corner {
+    position: absolute;
+    width: 22px; height: 22px;
+    border-color: var(--accent);
+    border-style: solid;
+    border-width: 0;
+  }
+  .video-corner.tl { top:10px;    left:10px;  border-top-width:3px;    border-left-width:3px; }
+  .video-corner.tr { top:10px;    right:10px; border-top-width:3px;    border-right-width:3px; }
+  .video-corner.bl { bottom:10px; left:10px;  border-bottom-width:3px; border-left-width:3px; }
+  .video-corner.br { bottom:10px; right:10px; border-bottom-width:3px; border-right-width:3px; }
+
+  /* ── Manual paste ── */
+  .toggle-link {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    text-decoration: underline;
+    cursor: pointer;
+    text-align: center;
+  }
+
+  .clip-textarea {
+    width: 100%;
+    background: rgba(0,0,0,0.3);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    resize: vertical;
+    outline: none;
+    transition: border-color 0.2s;
+    line-height: 1.6;
+    min-height: 90px;
+  }
+  .clip-textarea:focus  { border-color: var(--accent); }
+  .clip-textarea::placeholder { color: var(--muted); }
+
+  /* ── Cert link ── */
+  .cert-link-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: rgba(255,165,2,0.07);
+    border: 1px solid rgba(255,165,2,0.3);
+    border-radius: 10px;
+    padding: 14px;
+  }
+  .cert-link-wrap p { font-size: 13px; color: var(--warn); line-height: 1.5; }
+  .cert-link-wrap a {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--accent);
+    word-break: break-all;
+  }
+
+  /* ── Fingerprint display ── */
+  .fp-box {
+    background: rgba(0,0,0,0.4);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    word-break: break-all;
+    line-height: 1.8;
+  }
+  .fp-label { font-size: 9px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+
+  /* ── Buttons ── */
+  .btn {
+    width: 100%;
+    padding: 15px;
+    border-radius: 12px;
+    border: none;
+    font-family: 'Syne', system-ui, sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    letter-spacing: 0.4px;
+    z-index: 1;
+    position: relative;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: linear-gradient(135deg, var(--accent), #00c9ff); color: #000; }
+  .btn-primary:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; transform: none; }
+  .btn-secondary { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+  .btn-danger  { background: transparent; border: 1px solid var(--danger); color: var(--danger); }
+
+  /* ── Send textarea ── */
+  #send-textarea {
+    width: 100%;
+    min-height: 130px;
+    background: rgba(0,0,0,0.3);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    resize: vertical;
+    outline: none;
+    transition: border-color 0.2s;
+    line-height: 1.6;
+  }
+  #send-textarea:focus { border-color: var(--accent); }
+  #send-textarea::placeholder { color: var(--muted); }
+
+  /* ── Divider ── */
+  .divider {
+    display: flex; align-items: center; gap: 12px;
+    z-index: 1; width: 100%;
+  }
+  .divider::before,.divider::after { content:''; flex:1; height:1px; background:var(--border); }
+  .divider span { font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--muted); }
+
+  /* ── History ── */
+  .history-item {
+    padding: 10px 12px;
+    background: rgba(0,0,0,0.3);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .history-item:active { border-color: var(--accent); color: var(--text); }
+  .empty-history { text-align:center; color:var(--muted); font-size:13px; padding:16px; }
+
+  /* ── Toast ── */
+  .toast {
+    position: fixed;
+    bottom: 24px; left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: var(--surface);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    padding: 11px 22px;
+    border-radius: 100px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    z-index: 1000;
+    transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1);
+    white-space: nowrap;
+    max-width: 90vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .toast.show   { transform: translateX(-50%) translateY(0); }
+  .toast.error  { border-color: var(--danger); color: var(--danger); }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="logo">SecureClip</div>
+  <div class="tagline">ECDH P-256 · HKDF · AES-256-GCM · TLS 1.3</div>
+</div>
+
+<!-- Status -->
+<div class="status-pill" id="status-pill">
+  <div class="dot"></div>
+  <span id="status-text">Non connecté</span>
+</div>
+
+<!-- ── Étape 1 : Scanner le QR ── -->
+<div class="card" id="step1">
+  <div class="card-label">Étape 1</div>
+  <div class="card-title">Scanner le QR code</div>
+
+  <!-- Zone tap caméra -->
+  <div class="scan-tap" id="scan-tap" onclick="startScan()">
+    <span class="scan-icon">📷</span>
+    <div class="scan-title">Appuyer pour scanner</div>
+    <div class="scan-hint">Pointe la caméra vers le QR affiché sur le PC</div>
+  </div>
+
+  <!-- Vidéo (cachée jusqu'au scan) -->
+  <div id="video-wrap">
+    <video id="scanner-video" playsinline autoplay muted></video>
+    <div class="video-corner tl"></div>
+    <div class="video-corner tr"></div>
+    <div class="video-corner bl"></div>
+    <div class="video-corner br"></div>
+  </div>
+
+  <button class="btn btn-danger" id="stop-scan-btn" style="display:none" onclick="stopScan()">
+    Arrêter le scan
+  </button>
+
+  <!-- Fallback manuel -->
+  <span class="toggle-link" id="manual-toggle" onclick="toggleManual()">
+    Pas de caméra ? Colle le JSON manuellement
+  </span>
+  <div id="manual-wrap" style="display:none; display:flex; flex-direction:column; gap:8px;" class="hidden">
+    <textarea class="clip-textarea" id="json-input"
+      placeholder='{"host":"192.168.x.x","port":8765,"pubkey":"...","challenge":"...","fp":"..."}'></textarea>
+    <button class="btn btn-primary" onclick="connectFromPaste()">Valider le JSON</button>
+  </div>
+</div>
+
+<!-- ── Étape 2 : Accepter le certificat ── -->
+<div class="card hidden" id="step2">
+  <div class="card-label">Étape 2</div>
+  <div class="card-title">Accepter le certificat</div>
+  <div class="cert-link-wrap">
+    <p>Le serveur utilise un certificat auto-signé. Ouvre ce lien dans un nouvel onglet et clique sur <strong>Avancé → Continuer</strong> :</p>
+    <a id="cert-link" href="#" target="_blank" rel="noopener">(en attente du QR)</a>
+  </div>
+  <div>
+    <div class="fp-label">Empreinte SHA-256 à vérifier avec le terminal PC</div>
+    <div class="fp-box" id="fp-display">—</div>
+  </div>
+  <button class="btn btn-primary" onclick="showStep3()">J'ai accepté le certificat →</button>
+</div>
+
+<!-- ── Étape 3 : Connecter ── -->
+<div class="card hidden" id="step3">
+  <div class="card-label">Étape 3</div>
+  <div class="card-title">Se connecter</div>
+  <p class="card-sub">Le handshake ECDH va dériver la clé de session — rien n'est transmis en clair.</p>
+  <button class="btn btn-primary" id="connect-btn" onclick="connectWS()">Connecter au PC →</button>
+</div>
+
+<!-- ── Zone d'envoi (cachée jusqu'à connexion) ── -->
+<div class="card hidden" id="send-card">
+  <div class="card-label">Envoyer au clipboard PC</div>
+  <textarea id="send-textarea" placeholder="Colle ou tape ton texte ici..."></textarea>
+</div>
+
+<button class="btn btn-primary hidden" id="send-btn" onclick="sendClip()">
+  Envoyer au PC →
+</button>
+
+<div class="divider hidden" id="divider-paste"><span>ou</span></div>
+
+<button class="btn btn-secondary hidden" id="paste-btn" onclick="pasteFromClipboard()">
+  📋 Coller depuis mon clipboard
+</button>
+
+<!-- Historique -->
+<div class="card hidden" id="history-card">
+  <div class="card-label">Historique (session)</div>
+  <div id="history-list">
+    <div class="empty-history">Aucun envoi pour l'instant</div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+
+<script>
+'use strict';
+
+// ═══════════════════════════════════════════════════
+//  ÉTAT
+// ═══════════════════════════════════════════════════
+let ws            = null;
+let aesKey        = null;   // CryptoKey AES-256-GCM
+let sessionConfig = null;   // {host, port, pubkey, challenge, fp}
+let isConnected   = false;
+let videoStream   = null;
+let scanTimer     = null;
+const clipHistory = [];
+
+// ═══════════════════════════════════════════════════
+//  HELPERS BASE64
+// ═══════════════════════════════════════════════════
+function b64ToBytes(b64) {
+  return Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+}
+function bytesToB64(buf) {
+  return btoa(String.fromCharCode(...new Uint8Array(buf)));
+}
+
+// ═══════════════════════════════════════════════════
+//  ÉTAPE 1 — SCANNER LE QR
+// ═══════════════════════════════════════════════════
+async function startScan() {
+  if (!('BarcodeDetector' in window)) {
+    showToast('Scanner indisponible — utilise la saisie manuelle', true);
+    toggleManual();
+    return;
+  }
+
+  try {
+    videoStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }
+    });
+
+    const video = document.getElementById('scanner-video');
+    video.srcObject = videoStream;
+    await video.play();
+
+    document.getElementById('scan-tap').style.display   = 'none';
+    document.getElementById('video-wrap').style.display = 'block';
+    document.getElementById('stop-scan-btn').style.display = 'block';
+    document.getElementById('manual-toggle').style.display = 'none';
+
+    const detector = new BarcodeDetector({ formats: ['qr_code'] });
+
+    scanTimer = setInterval(async () => {
+      try {
+        const codes = await detector.detect(video);
+        if (codes.length > 0) {
+          stopScan();
+          await onQRData(codes[0].rawValue);
+        }
+      } catch (_) {}
+    }, 250);
+
+  } catch (err) {
+    showToast('Caméra inaccessible — utilise la saisie manuelle', true);
+    toggleManual();
+  }
+}
+
+function stopScan() {
+  clearInterval(scanTimer);
+  if (videoStream) { videoStream.getTracks().forEach(t => t.stop()); videoStream = null; }
+  document.getElementById('scan-tap').style.display      = 'flex';
+  document.getElementById('video-wrap').style.display    = 'none';
+  document.getElementById('stop-scan-btn').style.display = 'none';
+  document.getElementById('manual-toggle').style.display = 'block';
+}
+
+function toggleManual() {
+  const wrap = document.getElementById('manual-wrap');
+  wrap.classList.toggle('hidden');
+  wrap.style.display = wrap.classList.contains('hidden') ? 'none' : 'flex';
+}
+
+async function connectFromPaste() {
+  const raw = document.getElementById('json-input').value.trim();
+  if (!raw) { showToast('JSON vide', true); return; }
+  await onQRData(raw);
+}
+
+// ═══════════════════════════════════════════════════
+//  QR PARSÉ → AFFICHER ÉTAPE 2
+// ═══════════════════════════════════════════════════
+async function onQRData(raw) {
+  try {
+    const cfg = JSON.parse(raw);
+    const required = ['host', 'port', 'pubkey', 'challenge', 'fp'];
+    for (const k of required) {
+      if (!cfg[k]) throw new Error(`Champ manquant : ${k}`);
+    }
+    sessionConfig = cfg;
+
+    // Afficher empreinte et lien cert
+    const certUrl = `https://${cfg.host}:${cfg.port}`;
+    document.getElementById('cert-link').href        = certUrl;
+    document.getElementById('cert-link').textContent = certUrl;
+
+    const fp = cfg.fp;
+    const fpFormatted = fp.match(/.{1,2}/g).join(':');
+    document.getElementById('fp-display').textContent = fpFormatted;
+
+    document.getElementById('step1').classList.add('step-done');
+    document.getElementById('step2').classList.remove('hidden');
+    setStatus('warn', 'QR scanné — en attente du certificat');
+    showToast('✓ QR valide');
+    document.getElementById('step2').scrollIntoView({ behavior: 'smooth' });
+
+  } catch (e) {
+    showToast('QR invalide : ' + e.message, true);
+  }
+}
+
+// ═══════════════════════════════════════════════════
+//  ÉTAPE 2 → 3
+// ═══════════════════════════════════════════════════
+function showStep3() {
+  document.getElementById('step2').classList.add('step-done');
+  document.getElementById('step3').classList.remove('hidden');
+  document.getElementById('step3').scrollIntoView({ behavior: 'smooth' });
+}
+
+// ═══════════════════════════════════════════════════
+//  ÉTAPE 3 — CONNEXION ECDH P-256
+// ═══════════════════════════════════════════════════
+async function connectWS() {
+  if (!sessionConfig) return;
+  const { host, port, pubkey: serverPubB64, challenge: challengeB64 } = sessionConfig;
+
+  document.getElementById('connect-btn').disabled = true;
+  setStatus('warn', 'Handshake ECDH...');
+
+  try {
+    const serverPubBytes = b64ToBytes(serverPubB64);   // 65 bytes uncompressed P-256
+    const challenge      = b64ToBytes(challengeB64);   // 32 bytes
+
+    // 1. Import de la clé publique P-256 du serveur
+    const serverPubKey = await crypto.subtle.importKey(
+      'raw', serverPubBytes,
+      { name: 'ECDH', namedCurve: 'P-256' },
+      false, []
+    );
+
+    // 2. Génération du keypair P-256 du client
+    const clientKP = await crypto.subtle.generateKey(
+      { name: 'ECDH', namedCurve: 'P-256' },
+      true, ['deriveBits']
+    );
+
+    // 3. Export de la clé publique client (65 bytes non-compressés)
+    const clientPubRaw = new Uint8Array(
+      await crypto.subtle.exportKey('raw', clientKP.publicKey)
+    );
+
+    // 4. ECDH : secret partagé 32 bytes (coordonnée x de P-256)
+    const sharedBits = await crypto.subtle.deriveBits(
+      { name: 'ECDH', public: serverPubKey },
+      clientKP.privateKey,
+      256
+    );
+
+    // 5. HKDF-SHA256 : session_key = HKDF(shared, salt=challenge, info="SecureClip-v2-session")
+    const hkdfMat = await crypto.subtle.importKey(
+      'raw', sharedBits, 'HKDF', false, ['deriveBits']
+    );
+    const sessionKeyBits = await crypto.subtle.deriveBits(
+      {
+        name: 'HKDF',
+        hash: 'SHA-256',
+        salt: challenge,
+        info: new TextEncoder().encode('SecureClip-v2-session'),
+      },
+      hkdfMat, 256
+    );
+
+    // 6. Import session key pour AES-256-GCM
+    aesKey = await crypto.subtle.importKey(
+      'raw', sessionKeyBits,
+      { name: 'AES-GCM', length: 256 },
+      false, ['encrypt', 'decrypt']
+    );
+
+    // 7. HMAC-SHA256(session_key, challenge) — prouve que le client a le QR
+    const hmacKey = await crypto.subtle.importKey(
+      'raw', sessionKeyBits,
+      { name: 'HMAC', hash: 'SHA-256' },
+      false, ['sign']
+    );
+    const hmacBytes = await crypto.subtle.sign('HMAC', hmacKey, challenge);
+
+    // 8. Connexion WebSocket
+    ws = new WebSocket(`wss://${host}:${port}`);
+
+    ws.onopen = () => {
+      ws.send(JSON.stringify({
+        pubkey: bytesToB64(clientPubRaw),
+        hmac:   bytesToB64(new Uint8Array(hmacBytes)),
+      }));
+    };
+
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.status === 'ok') {
+        if (!isConnected) {
+          isConnected = true;
+          setStatus('connected', 'Connecté · E2E chiffré');
+          showConnectedUI();
+          showToast('✓ Connexion sécurisée établie');
+        } else {
+          showToast('✓ Clipboard mis à jour !');
+        }
+      } else {
+        showToast('Erreur serveur', true);
+      }
+    };
+
+    ws.onerror = () => {
+      setStatus('error', 'Erreur WebSocket');
+      showToast('Échec — certificat accepté ? Retry possible.', true);
+      document.getElementById('connect-btn').disabled = false;
+    };
+
+    ws.onclose = () => {
+      isConnected = false;
+      aesKey      = null;
+      setStatus('', 'Déconnecté');
+      document.getElementById('send-btn').disabled = true;
+      showToast('Connexion fermée', true);
+    };
+
+  } catch (err) {
+    setStatus('error', 'Erreur crypto');
+    showToast('Erreur : ' + err.message, true);
+    document.getElementById('connect-btn').disabled = false;
+  }
+}
+
+// ═══════════════════════════════════════════════════
+//  CHIFFREMENT AES-256-GCM
+// ═══════════════════════════════════════════════════
+async function encryptText(text) {
+  const nonce   = crypto.getRandomValues(new Uint8Array(12));
+  const encoded = new TextEncoder().encode(text);
+  const ct      = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, aesKey, encoded);
+  const combined = new Uint8Array(12 + ct.byteLength);
+  combined.set(nonce);
+  combined.set(new Uint8Array(ct), 12);
+  return bytesToB64(combined);
+}
+
+// ═══════════════════════════════════════════════════
+//  ENVOI
+// ═══════════════════════════════════════════════════
+async function sendClip() {
+  const text = document.getElementById('send-textarea').value.trim();
+  if (!text)                                   { showToast('Texte vide', true); return; }
+  if (!ws || ws.readyState !== WebSocket.OPEN) { showToast('Non connecté', true);  return; }
+
+  try {
+    const encrypted = await encryptText(text);
+    ws.send(JSON.stringify({ data: encrypted }));
+    addHistory(text);
+    document.getElementById('send-textarea').value = '';
+  } catch (err) {
+    showToast('Erreur chiffrement', true);
+  }
+}
+
+async function pasteFromClipboard() {
+  try {
+    const text = await navigator.clipboard.readText();
+    document.getElementById('send-textarea').value = text;
+    showToast('✓ Collé !');
+  } catch (_) {
+    showToast('Autorise l\'accès au clipboard', true);
+  }
+}
+
+// ═══════════════════════════════════════════════════
+//  HISTORIQUE
+// ═══════════════════════════════════════════════════
+function addHistory(text) {
+  clipHistory.unshift(text);
+  if (clipHistory.length > 10) clipHistory.pop();
+  renderHistory();
+}
+
+function renderHistory() {
+  const el = document.getElementById('history-list');
+  if (!clipHistory.length) {
+    el.innerHTML = '<div class="empty-history">Aucun envoi pour l\'instant</div>';
+    return;
+  }
+  el.innerHTML = clipHistory.map((t, i) =>
+    `<div class="history-item" onclick="reuseHistory(${i})">${
+      t.substring(0, 90).replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    }${t.length > 90 ? '…' : ''}</div>`
+  ).join('');
+}
+
+function reuseHistory(i) {
+  document.getElementById('send-textarea').value = clipHistory[i];
+  showToast('✓ Rechargé');
+}
+
+// ═══════════════════════════════════════════════════
+//  UI HELPERS
+// ═══════════════════════════════════════════════════
+function showConnectedUI() {
+  document.getElementById('step3').classList.add('step-done');
+  document.getElementById('send-card').classList.remove('hidden');
+  document.getElementById('send-btn').classList.remove('hidden');
+  document.getElementById('divider-paste').classList.remove('hidden');
+  document.getElementById('paste-btn').classList.remove('hidden');
+  document.getElementById('history-card').classList.remove('hidden');
+  document.getElementById('send-btn').disabled = false;
+  document.getElementById('send-card').scrollIntoView({ behavior: 'smooth' });
+}
+
+function setStatus(type, text) {
+  const pill  = document.getElementById('status-pill');
+  const label = document.getElementById('status-text');
+  pill.className  = 'status-pill ' + type;
+  label.textContent = text;
+}
+
+let toastTimer = null;
+function showToast(msg, isError = false) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className   = 'toast ' + (isError ? 'error' : '') + ' show';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    t.className = 'toast ' + (isError ? 'error' : '');
+  }, 2800);
+}
+
+// Envoi au Enter dans la textarea (Shift+Enter = saut de ligne)
+document.getElementById('send-textarea').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendClip();
+  }
+});
+</script>
+</body>
+</html>

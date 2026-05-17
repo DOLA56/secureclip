@@ -1,0 +1,27 @@
+# ── Sécurité — ne JAMAIS publier ──
+cert.pem
+key.pem
+*.pem
+*.key
+
+# ── Claude Code ──
+.claude/
+
+# ── Python ──
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.env
+venv/
+.venv/
+
+# ── OS ──
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Éditeurs ──
+.vscode/settings.json
+*.swp
+*.swo
